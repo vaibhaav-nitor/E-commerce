@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Clothing placeholder">
+  <rect width="400" height="300" fill="#a2386f" opacity="0.14"/>
+  <g fill="#a2386f"><path d="M160 78l25 10c5 14 25 14 30 0l25-10 45 32-22 32-16-9v77h-94v-77l-16 9-22-32z"/></g>
+  <text x="200" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" fill="#a2386f">Clothing</text>
+</svg>

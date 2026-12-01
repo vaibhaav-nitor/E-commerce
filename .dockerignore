@@ -1,0 +1,16 @@
+# Context for the Java images (built from the repository root).
+**/target
+**/node_modules
+**/dist
+**/*.log
+.git
+.github
+.env
+.env.*
+frontend
+tests
+docs
+deploy
+infrastructure
+reports
+scripts

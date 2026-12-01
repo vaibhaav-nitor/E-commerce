@@ -1,0 +1,41 @@
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    # Re-resolve the gateway so that a recreated gateway container is picked up.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        set $api_gateway "${API_GATEWAY_URL}";
+        proxy_pass $api_gateway;
+        proxy_http_version 1.1;
+        # Preserving Host keeps browser requests same-origin from the gateway's point of view.
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 35s;
+        client_max_body_size 256k;
+    }
+
+    location /assets/ {
+        include /etc/nginx/conf.d/security-headers.inc;
+        # File names contain a content hash.
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    location / {
+        include /etc/nginx/conf.d/security-headers.inc;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+}

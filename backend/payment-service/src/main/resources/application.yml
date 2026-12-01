@@ -1,0 +1,29 @@
+server:
+  port: ${SERVER_PORT:8084}
+
+spring:
+  application:
+    name: payment-service
+  config:
+    import: classpath:platform-defaults.yml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/payment_db}
+    username: ${DB_USERNAME:payment_service}
+    password: ${DB_PASSWORD:local-payment-db-password}
+  flyway:
+    locations: classpath:db/platform,classpath:db/idempotency,classpath:db/migration,${SEED_DATA_LOCATION:classpath:db/noseed}
+
+platform:
+  idempotency:
+    enabled: true
+
+payment-service:
+  # Shared secret used to sign mock gateway webhooks. Local default only.
+  webhook-secret: ${PAYMENT_WEBHOOK_SECRET:local-mock-webhook-secret-change-me}
+  webhook-tolerance: PT5M
+  gateway-max-attempts: ${PAYMENT_GATEWAY_MAX_ATTEMPTS:3}
+  gateway-retry-delay: ${PAYMENT_GATEWAY_RETRY_DELAY:PT0.5S}
+  # How long the mock waits before reporting a simulated timeout, and before sending callbacks.
+  mock-timeout-delay: ${MOCK_GATEWAY_TIMEOUT_DELAY:PT1S}
+  mock-callback-delay: ${MOCK_GATEWAY_CALLBACK_DELAY:PT1S}
+  simulation-enabled: ${PAYMENT_SIMULATION_ENABLED:true}

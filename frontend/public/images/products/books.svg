@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Books placeholder">
+  <rect width="400" height="300" fill="#8a5a2b" opacity="0.14"/>
+  <g fill="#8a5a2b"><path d="M120 80h75c5 0 5 5 5 8v120c-8-10-20-12-80-12z"/><path d="M280 80h-75c-5 0-5 5-5 8v120c8-10 20-12 80-12z"/></g>
+  <text x="200" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" fill="#8a5a2b">Books</text>
+</svg>

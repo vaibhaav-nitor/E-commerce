@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Product placeholder">
+  <rect width="400" height="300" fill="#5b6475" opacity="0.14"/>
+  <g fill="#5b6475"><rect x="140" y="85" width="120" height="110" rx="12"/></g>
+  <text x="200" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" fill="#5b6475">Product</text>
+</svg>

@@ -1,0 +1,4 @@
+com.ecommerce.platform.web.PlatformWebAutoConfiguration
+com.ecommerce.platform.security.PlatformSecurityAutoConfiguration
+com.ecommerce.platform.messaging.PlatformMessagingAutoConfiguration
+com.ecommerce.platform.idempotency.PlatformIdempotencyAutoConfiguration

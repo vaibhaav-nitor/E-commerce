@@ -1,0 +1,11 @@
+{
+  "name": "ecommerce-system-tests",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "smoke": "node --test --test-reporter=spec smoke.test.mjs",
+    "negative": "node --test --test-reporter=spec negative.test.mjs",
+    "resilience": "node --test --test-reporter=spec resilience.test.mjs"
+  }
+}

@@ -1,0 +1,108 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:local-redis-password}
+      timeout: 1s
+      connect-timeout: 1s
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 2000
+            response-timeout: 30s
+          # Rate limits are token buckets per user (or client address) and per route.
+          routes:
+            # Stricter limit on credential endpoints to slow password guessing.
+            - id: login
+              uri: ${USER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/auth/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${GATEWAY_LOGIN_RATE:5}
+                    redis-rate-limiter.burstCapacity: ${GATEWAY_LOGIN_BURST:20}
+                    key-resolver: "#{@clientKeyResolver}"
+            - id: user-service
+              uri: ${USER_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/users/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${GATEWAY_RATE:50}
+                    redis-rate-limiter.burstCapacity: ${GATEWAY_BURST:100}
+                    key-resolver: "#{@clientKeyResolver}"
+            - id: product-service
+              uri: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/products/**,/api/v1/categories/**,/api/v1/brands/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${GATEWAY_RATE:50}
+                    redis-rate-limiter.burstCapacity: ${GATEWAY_BURST:100}
+                    key-resolver: "#{@clientKeyResolver}"
+            - id: order-service
+              uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/cart/**,/api/v1/checkout/**,/api/v1/orders/**,/api/v1/inventory/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${GATEWAY_RATE:50}
+                    redis-rate-limiter.burstCapacity: ${GATEWAY_BURST:100}
+                    key-resolver: "#{@clientKeyResolver}"
+            - id: payment-service
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/v1/payments/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${GATEWAY_RATE:50}
+                    redis-rate-limiter.burstCapacity: ${GATEWAY_BURST:100}
+                    key-resolver: "#{@clientKeyResolver}"
+
+gateway:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:5173}
+  # Number of trusted reverse proxies (the frontend's nginx) in front of the gateway.
+  trusted-proxy-hops: ${GATEWAY_TRUSTED_PROXY_HOPS:1}
+  jwt:
+    jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/.well-known/jwks.json}
+    issuer: ${JWT_ISSUER:ecommerce-user-service}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_PROBABILITY:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:http://tempo:4318/v1/traces}
+      export:
+        enabled: ${TRACING_EXPORT_ENABLED:false}

@@ -1,0 +1,26 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: product-service
+  config:
+    import: classpath:platform-defaults.yml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/product_db}
+    username: ${DB_USERNAME:product_service}
+    password: ${DB_PASSWORD:local-product-db-password}
+  flyway:
+    locations: classpath:db/platform,classpath:db/migration,${SEED_DATA_LOCATION:classpath:db/noseed}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:local-redis-password}
+      timeout: 1s
+      connect-timeout: 1s
+  cache:
+    type: ${CACHE_TYPE:redis}
+
+product-service:
+  cache-ttl: ${PRODUCT_CACHE_TTL:PT5M}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" role="img" aria-label="Sports placeholder">
+  <rect width="400" height="300" fill="#c2561f" opacity="0.14"/>
+  <g fill="#c2561f"><circle cx="200" cy="140" r="68"/></g>
+  <text x="200" y="260" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" fill="#c2561f">Sports</text>
+</svg>

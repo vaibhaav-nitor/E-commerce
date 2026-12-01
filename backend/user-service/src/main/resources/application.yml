@@ -1,0 +1,27 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: user-service
+  config:
+    import: classpath:platform-defaults.yml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/user_db}
+    username: ${DB_USERNAME:user_service}
+    password: ${DB_PASSWORD:local-user-db-password}
+  flyway:
+    locations: classpath:db/platform,classpath:db/migration,${SEED_DATA_LOCATION:classpath:db/noseed}
+    placeholders:
+      seedUserPassword: ${SEED_USER_PASSWORD:Customer123!}
+      seedAdminPassword: ${SEED_ADMIN_PASSWORD:Admin123!}
+
+user-service:
+  jwt:
+    # true: this service signs and verifies tokens. false: trust an external issuer (Keycloak).
+    local-issuer: ${JWT_LOCAL_ISSUER:true}
+    ttl: ${JWT_TTL:PT1H}
+    # Optional base64 PKCS#8 RSA key. When empty, a key is generated and kept in user_db.
+    private-key: ${JWT_PRIVATE_KEY:}
+  # Create a local profile on first /users/me for users that exist only in the external IdP.
+  jit-provisioning: ${USER_JIT_PROVISIONING:false}

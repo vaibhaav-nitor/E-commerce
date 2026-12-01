@@ -1,0 +1,30 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: order-service
+  config:
+    import: classpath:platform-defaults.yml
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/order_db}
+    username: ${DB_USERNAME:order_service}
+    password: ${DB_PASSWORD:local-order-db-password}
+  flyway:
+    locations: classpath:db/platform,classpath:db/idempotency,classpath:db/migration,${SEED_DATA_LOCATION:classpath:db/noseed}
+
+platform:
+  idempotency:
+    enabled: true
+
+order-service:
+  product-service-url: ${PRODUCT_SERVICE_URL:http://localhost:8082}
+  product-connect-timeout: ${PRODUCT_CONNECT_TIMEOUT:PT2S}
+  product-read-timeout: ${PRODUCT_READ_TIMEOUT:PT3S}
+  shipping-fee: ${ORDER_SHIPPING_FEE:5.00}
+  free-shipping-threshold: ${ORDER_FREE_SHIPPING_THRESHOLD:50.00}
+  # Unpaid orders older than this are cancelled and their stock released.
+  payment-timeout: ${ORDER_PAYMENT_TIMEOUT:PT15M}
+  expiry-sweep-interval-ms: ${ORDER_EXPIRY_SWEEP_INTERVAL_MS:5000}
+  # Testing platform feature: lets checkout choose the mock gateway outcome.
+  payment-simulation-enabled: ${PAYMENT_SIMULATION_ENABLED:true}
