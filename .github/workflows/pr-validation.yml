@@ -1,0 +1,96 @@
+name: PR validation
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Detect changed components
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.detect.outputs.modules }}
+      images: ${{ steps.detect.outputs.images }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+      runtime: ${{ steps.detect.outputs.runtime }}
+      deploy: ${{ steps.detect.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only "$BASE_SHA...HEAD" | tee changed-files.txt
+          bash scripts/ci/changed-components.sh < changed-files.txt | tee -a "$GITHUB_OUTPUT"
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.modules != '[]'
+    uses: ./.github/workflows/backend-tests.yml
+    with:
+      modules: ${{ needs.changes.outputs.modules }}
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ./.github/workflows/frontend-tests.yml
+
+  security:
+    uses: ./.github/workflows/security-scan.yml
+
+  images:
+    needs: changes
+    if: needs.changes.outputs.images != '[]'
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      images: ${{ needs.changes.outputs.images }}
+
+  deployment-files:
+    name: Validate Compose and Helm
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true' || needs.changes.outputs.runtime == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/check-chart-sync.sh
+      - run: docker compose --profile monitoring --profile keycloak config -q
+      - name: Lint and validate the chart
+        run: |
+          helm() { docker run --rm -v "$PWD:/w" -w /w alpine/helm:3.18.6 "$@"; }
+          chart=deploy/helm/ecommerce
+          helm lint "$chart" -f "$chart/values-local.yaml"
+          helm template ecommerce "$chart" -n shop -f "$chart/values-local.yaml" > rendered-local.yaml
+          helm template ecommerce "$chart" -n shop -f "$chart/values-aks.yaml" \
+            --set image.registry=example.azurecr.io > rendered-aks.yaml
+          for file in rendered-local.yaml rendered-aks.yaml; do
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.7.0 \
+              -strict -summary -kubernetes-version 1.34.0 < "$file"
+          done
+
+  smoke:
+    needs: [changes, backend, frontend, images]
+    # Runs when the runtime changed and nothing before it failed.
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.runtime == 'true' }}
+    uses: ./.github/workflows/docker-compose-smoke-test.yml
+
+  gate:
+    name: PR gate
+    # Make this the one required status check: skipped jobs are fine, failures are not.
+    needs: [changes, backend, frontend, security, images, deployment-files, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case "$RESULTS" in *failure* | *cancelled*) exit 1 ;; esac

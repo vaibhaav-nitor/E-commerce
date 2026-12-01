@@ -1,0 +1,21 @@
+E-commerce testing platform installed in namespace {{ .Release.Namespace }}.
+
+First start takes a few minutes. Watch it with:
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+{{- if eq .Values.frontend.service.type "LoadBalancer" }}
+
+Get the website address (EXTERNAL-IP may show <pending> for a few minutes):
+  kubectl get service frontend -n {{ .Release.Namespace }}
+Then open http://<EXTERNAL-IP>/
+{{- else }}
+
+Open the website through a port-forward:
+  kubectl port-forward -n {{ .Release.Namespace }} service/frontend 3000:{{ .Values.frontend.service.port }}
+Then open http://localhost:3000
+{{- end }}
+
+This is a testing platform with a mock payment gateway. The site serves plain HTTP.
+{{- if .Values.config.paymentSimulationEnabled }}
+Payment simulation is ENABLED.
+{{- end }}

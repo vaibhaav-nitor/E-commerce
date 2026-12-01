@@ -1,0 +1,116 @@
+# Base values. Contains NO passwords: provide secrets (see "secrets") or the chart will not render.
+#   AKS:            helm ... -f values-aks.yaml
+#   Local testing:  helm ... -f values-local.yaml
+# Install one release per namespace: Service names are fixed (postgres, kafka, user-service, ...).
+
+image:
+  # Registry host, e.g. myregistry.azurecr.io. Empty for images loaded into a local cluster.
+  registry: ""
+  repository: ecommerce
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+# Not needed when AKS is attached to the registry (az aks update --attach-acr).
+imagePullSecrets: []
+
+# Point these at a registry mirror if the cluster cannot pull from Docker Hub.
+infraImages:
+  postgres: postgres:16.15-alpine3.23
+  redis: redis:7.4.12-alpine
+  kafka: apache/kafka:3.9.1
+
+clusterDomain: cluster.local
+storageClassName: ""
+
+secrets:
+  # Name of a Secret you created yourself (recommended). It needs the keys listed in
+  # docs/aks-deployment.md. When set, every other value in this block is ignored.
+  existingSecret: ""
+  postgresAdminPassword: ""
+  userDbPassword: ""
+  productDbPassword: ""
+  orderDbPassword: ""
+  paymentDbPassword: ""
+  redisPassword: ""
+  # At least 16 characters.
+  paymentWebhookSecret: ""
+  # Sample accounts. Must not contain a single quote or "${".
+  seedAdminPassword: ""
+  seedUserPassword: ""
+  # Optional base64 PKCS#8 RSA key. Empty: generated once and stored in user_db.
+  jwtPrivateKey: ""
+
+config:
+  # Sample catalogue, stock and accounts (including the only admin account).
+  seedData: true
+  paymentSimulationEnabled: true
+  orderPaymentTimeout: PT15M
+  jwtIssuer: ecommerce-user-service
+  jwtTtl: PT1H
+  # Only needed when the browser's address differs from what the website's nginx receives,
+  # for example behind a proxy that terminates HTTPS. Example: https://shop.example.com
+  corsAllowedOrigins: ""
+  # Proxies in front of the gateway: 1 = the website's nginx.
+  trustedProxyHops: 1
+  gatewayRate: 50
+  gatewayBurst: 100
+  gatewayLoginRate: 5
+  gatewayLoginBurst: 20
+  # logstash, ecs or gelf. Empty for plain text.
+  logFormat: logstash
+  tracingExportEnabled: false
+  otlpTracesEndpoint: http://tempo:4318/v1/traces
+
+# Keep one replica: event ordering assumes a single instance of each service.
+replicas: 1
+
+frontend:
+  service:
+    # ClusterIP (use port-forward), NodePort or LoadBalancer.
+    type: ClusterIP
+    port: 80
+    nodePort: null
+    annotations: {}
+    # Restrict who can reach a LoadBalancer, e.g. ["203.0.113.0/24"].
+    loadBalancerSourceRanges: []
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 500m, memory: 128Mi }
+
+gateway:
+  service:
+    # The website already proxies /api, so the gateway normally stays internal.
+    type: ClusterIP
+    nodePort: null
+    annotations: {}
+
+javaResources:
+  requests: { cpu: 100m, memory: 512Mi }
+  limits: { cpu: "1", memory: 768Mi }
+
+postgres:
+  # false: use the externalDatabase settings instead of running PostgreSQL in the cluster.
+  enabled: true
+  storage: 8Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 768Mi }
+
+# Used only when postgres.enabled is false. You must create the four databases and roles first.
+externalDatabase:
+  host: ""
+  port: 5432
+  jdbcParameters: "?sslmode=require"
+
+kafka:
+  storage: 8Gi
+  clusterId: ecommerce-local-kraft-01
+  heapOptions: -Xms256m -Xmx512m
+  resources:
+    requests: { cpu: 200m, memory: 768Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+redis:
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 500m, memory: 128Mi }

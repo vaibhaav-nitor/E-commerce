@@ -1,12 +1,8 @@
 // Black-box helpers: everything goes through the API gateway, as a real client would.
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 export const BASE_URL = process.env.API_URL ?? 'http://localhost:8080';
-export const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const ADMIN = {
   email: 'admin@example.com',
   password: process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!',
@@ -134,18 +130,3 @@ export async function paymentFor(token, orderId) {
   const page = await expectStatus(200, 'GET', `/api/v1/payments?orderId=${orderId}`, { token });
   return page.items[0] ?? null;
 }
-
-export async function compose(...args) {
-  const { stdout } = await promisify(execFile)('docker', ['compose', ...args],
-    { cwd: REPO_ROOT, maxBuffer: 32 * 1024 * 1024, timeout: 240_000 });
-  return stdout;
-}
-
-export const serviceHealthy = (service, timeoutMs = 180_000) =>
-  waitFor(`${service} to be healthy`, async () => {
-    const output = await compose('ps', '--format', 'json', service);
-    const rows = output.trim().startsWith('[')
-      ? JSON.parse(output)
-      : output.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
-    return rows.length > 0 && rows.every((row) => row.Health === 'healthy');
-  }, { timeoutMs, intervalMs: 2000 });

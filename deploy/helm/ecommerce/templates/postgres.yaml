@@ -1,0 +1,116 @@
+{{- if .Values.postgres.enabled }}
+{{- $labels := dict "root" . "name" "postgres" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  labels:
+    {{- include "ecommerce.labels" $labels | nindent 4 }}
+data:
+  # A copy of infrastructure/postgres/init (scripts/check-chart-sync.sh keeps them identical).
+  01-create-databases.sh: |-
+    {{- .Files.Get "files/01-create-databases.sh" | nindent 4 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    {{- include "ecommerce.labels" $labels | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ecommerce.selectorLabels" $labels | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+# One instance, no replication and no automatic backups: suitable for testing only.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    {{- include "ecommerce.labels" $labels | nindent 4 }}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ecommerce.selectorLabels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ecommerce.labels" $labels | nindent 8 }}
+    spec:
+      {{- include "ecommerce.podDefaults" . | nindent 6 }}
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ .Values.infraImages.postgres }}
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            # A subdirectory, because a new Azure Disk has a lost+found folder at its root.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: TZ
+              value: UTC
+            - name: PGTZ
+              value: UTC
+            {{- include "ecommerce.secretEnv" (dict "root" . "env" "POSTGRES_PASSWORD" "key" "postgres-admin-password") | nindent 12 }}
+            {{- include "ecommerce.secretEnv" (dict "root" . "env" "USER_DB_PASSWORD" "key" "user-db-password") | nindent 12 }}
+            {{- include "ecommerce.secretEnv" (dict "root" . "env" "PRODUCT_DB_PASSWORD" "key" "product-db-password") | nindent 12 }}
+            {{- include "ecommerce.secretEnv" (dict "root" . "env" "ORDER_DB_PASSWORD" "key" "order-db-password") | nindent 12 }}
+            {{- include "ecommerce.secretEnv" (dict "root" . "env" "PAYMENT_DB_PASSWORD" "key" "payment-db-password") | nindent 12 }}
+          # TCP, so the temporary socket-only server used during initialisation does not count.
+          readinessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: [pg_isready, -h, 127.0.0.1, -U, postgres]
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.postgres.resources | nindent 12 }}
+          securityContext:
+            {{- include "ecommerce.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.postgres.storage }}
+{{- end }}

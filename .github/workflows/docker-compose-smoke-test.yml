@@ -1,0 +1,55 @@
+name: Docker Compose smoke test
+
+on:
+  workflow_call:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - name: Start the stack
+        run: docker compose up -d --build --wait --wait-timeout 600
+      - name: System smoke test
+        working-directory: tests/system
+        run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=smoke-junit.xml smoke.test.mjs
+      - name: Negative scenarios
+        working-directory: tests/system
+        run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=negative-junit.xml negative.test.mjs
+      - name: Browser tests
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+      - name: Collect logs
+        if: always()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --timestamps > compose-logs.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: smoke-reports
+          path: |
+            compose-logs.txt
+            tests/system/*-junit.xml
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove the stack and its throwaway data
+        if: always()
+        run: docker compose down -v

@@ -287,37 +287,8 @@ services:
     ports:
       - "127.0.0.1:${TEMPO_PORT:-3200}:3200"
 
-  grafana:
-    profiles: [monitoring]
-    image: grafana/grafana:12.1.1
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-local-grafana-admin}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-    volumes:
-      - ./infrastructure/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infrastructure/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana-data:/var/lib/grafana
-    ports:
-      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
-    depends_on: [prometheus]
-
-  # ---------------------------------------------------------------- optional: code quality
-  sonarqube:
-    profiles: [quality]
-    image: sonarqube:25.9.0.112764-community
-    environment:
-      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
-    volumes:
-      - sonarqube-data:/opt/sonarqube/data
-    ports:
-      - "127.0.0.1:${SONARQUBE_PORT:-9000}:9000"
-
 volumes:
   postgres-data:
   kafka-data:
   prometheus-data:
   loki-data:
-  grafana-data:
-  sonarqube-data:

@@ -1,0 +1,25 @@
+# AKS with in-cluster PostgreSQL, Kafka and Redis. No Ingress.
+# Replace every <placeholder>, or override it with --set. No secrets belong in this file.
+
+image:
+  registry: "<your-registry>.azurecr.io"
+  repository: ecommerce
+  tag: "1.0.0"
+
+# Azure Disk (CSI). Check available classes with: kubectl get storageclass
+storageClassName: managed-csi
+
+secrets:
+  # Create this Secret before installing: see docs/aks-deployment.md.
+  existingSecret: ecommerce-secrets
+
+frontend:
+  service:
+    type: LoadBalancer
+    port: 80
+    annotations:
+      # INTERNAL load balancer: reachable only from the virtual network and networks connected
+      # to it. Removing this line creates a PUBLIC address that serves plain HTTP, so passwords
+      # travel unencrypted. If you must, also set loadBalancerSourceRanges.
+      service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    loadBalancerSourceRanges: []

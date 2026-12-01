@@ -1,0 +1,37 @@
+# LOCAL CLUSTERS ONLY (kind or k3d). Every password here is public.
+# Works with deploy/kind/cluster.yaml: website http://localhost:13000, API http://localhost:18080.
+
+image:
+  registry: ""
+  pullPolicy: Never
+
+secrets:
+  postgresAdminPassword: local-postgres-admin-password
+  userDbPassword: local-user-db-password
+  productDbPassword: local-product-db-password
+  orderDbPassword: local-order-db-password
+  paymentDbPassword: local-payment-db-password
+  redisPassword: local-redis-password
+  paymentWebhookSecret: local-mock-webhook-secret-change-me
+  seedAdminPassword: Admin123!
+  seedUserPassword: Customer123!
+
+storageClassName: ""
+
+postgres:
+  storage: 1Gi
+kafka:
+  storage: 1Gi
+
+javaResources:
+  requests: { cpu: 50m, memory: 384Mi }
+  limits: { cpu: "2", memory: 768Mi }
+
+frontend:
+  service:
+    type: NodePort
+    nodePort: 30080
+gateway:
+  service:
+    type: NodePort
+    nodePort: 30081

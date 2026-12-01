@@ -1,0 +1,59 @@
+name: Docker build
+
+# Builds images to prove they build. Nothing is pushed to any registry.
+on:
+  workflow_call:
+    inputs:
+      images:
+        description: JSON array of {name, context, dockerfile}
+        type: string
+        required: false
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ALL_IMAGES: >-
+    [{"name":"frontend","context":"frontend","dockerfile":"frontend/Dockerfile"},
+    {"name":"api-gateway","context":".","dockerfile":"api-gateway/Dockerfile"},
+    {"name":"user-service","context":".","dockerfile":"backend/user-service/Dockerfile"},
+    {"name":"product-service","context":".","dockerfile":"backend/product-service/Dockerfile"},
+    {"name":"order-service","context":".","dockerfile":"backend/order-service/Dockerfile"},
+    {"name":"payment-service","context":".","dockerfile":"backend/payment-service/Dockerfile"}]
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.pick.outputs.images }}
+    steps:
+      - id: pick
+        env:
+          REQUESTED: ${{ inputs.images }}
+        run: |
+          echo "images=$(echo "${REQUESTED:-$ALL_IMAGES}" | jq -c .)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.image.name }}
+    needs: select
+    if: needs.select.outputs.images != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.select.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        run: >-
+          docker build --pull -f "${{ matrix.image.dockerfile }}"
+          -t "ecommerce/${{ matrix.image.name }}:ci" "${{ matrix.image.context }}"
+      - name: The image must not run as root
+        run: |
+          user=$(docker image inspect --format '{{.Config.User}}' "ecommerce/${{ matrix.image.name }}:ci")
+          echo "user=$user"
+          case "$user" in "" | root | 0 | 0:*) exit 1 ;; esac

@@ -6,8 +6,7 @@
 |---|---|
 | (default) | postgres, redis, kafka, user/product/order/payment-service, api-gateway, frontend |
 | `keycloak` | Keycloak with an imported local realm |
-| `monitoring` | Prometheus, Grafana, Loki, Alloy (log shipper), Tempo |
-| `quality` | SonarQube Community Build |
+| `monitoring` | Prometheus, Loki, Alloy (log shipper), Tempo |
 
 - Containers address each other by Compose service name, never `localhost`.
 - Published ports bind to `127.0.0.1`.
@@ -26,7 +25,6 @@ flowchart TB
     product-service & api-gateway --> redis
     prometheus -. scrape .-> api-gateway & user-service & product-service & order-service & payment-service
     alloy -. docker logs .-> loki
-    grafana --> prometheus & loki & tempo
   end
 ```
 

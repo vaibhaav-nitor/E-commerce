@@ -1,15 +1,15 @@
-// Failure injection: stops and restarts containers of the local Compose project.
+// Failure injection: stops and restarts services (Docker Compose by default, or Kubernetes when
+// K8S_CONTEXT and K8S_NAMESPACE are set; see platform.mjs).
 // DISRUPTIVE. Never point this at an environment other people are using.
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import {
-  addToCart, adminToken, api, awaitOrderStatus, checkout, compose, createStockedProduct, expectStatus,
-  placeOrder, registerCustomer, serviceHealthy, sleep, stockOf, waitFor,
+  addToCart, adminToken, api, awaitOrderStatus, checkout, createStockedProduct, expectStatus,
+  placeOrder, registerCustomer, sleep, stockOf, waitFor,
 } from './lib.mjs';
+import { platform } from './platform.mjs';
 
-const APPLICATION = ['user-service', 'product-service', 'order-service', 'payment-service', 'api-gateway'];
-
-describe('resilience', { timeout: 900_000, concurrency: false }, () => {
+describe(`resilience (${platform.name})`, { timeout: 1_800_000, concurrency: false }, () => {
   let admin;
   let product;
   let customer;
@@ -22,16 +22,13 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
 
   // Whatever happens, leave the stack running.
   after(async () => {
-    await compose('start');
+    await platform.startAll();
   });
 
-  const recover = async (...services) => {
-    await compose('start', ...services);
-    for (const service of services) await serviceHealthy(service);
-  };
+  const recover = (...services) => platform.start(...services);
 
   test('Kafka outage: checkout succeeds and the saga completes after recovery', async () => {
-    await compose('stop', 'kafka');
+    await platform.stop('kafka');
     let order;
     try {
       order = await placeOrder(customer.token, product.sku);
@@ -46,7 +43,7 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
   });
 
   test('payment-service down: the order waits and completes when it returns', async () => {
-    await compose('stop', 'payment-service');
+    await platform.stop('payment-service');
     let order;
     try {
       order = await placeOrder(customer.token, product.sku);
@@ -59,13 +56,13 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
   });
 
   test('order-service restart mid-saga: the payment result is not lost', async () => {
-    await compose('stop', 'payment-service');
+    await platform.stop('payment-service');
     let order;
     try {
       order = await placeOrder(customer.token, product.sku, 'FAILURE');
       // Give the outbox time to publish, then take the orchestrator away.
       await sleep(3000);
-      await compose('stop', 'order-service');
+      await platform.stop('order-service');
       await recover('payment-service');
       await sleep(5000);
     } finally {
@@ -78,7 +75,7 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
   test('product-service down: checkout fails cleanly and can be retried', async () => {
     const shopper = await registerCustomer();
     assert.equal((await addToCart(shopper.token, product.sku)).status, 201);
-    await compose('stop', 'product-service');
+    await platform.stop('product-service');
     try {
       const failed = await checkout(shopper.token, 'SUCCESS', 'resilience-retry-key');
       assert.equal(failed.status, 503, JSON.stringify(failed.body));
@@ -96,11 +93,14 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
   });
 
   test('database outage: requests fail with 503 and recover without restarts', async () => {
-    await compose('stop', 'postgres');
+    await platform.stop('postgres');
     try {
       const cart = await api('GET', '/api/v1/cart', { token: customer.token });
       assert.equal(cart.status, 503, JSON.stringify(cart.body));
-      assert.equal(cart.body.code, 'DATABASE_UNAVAILABLE');
+      // On Kubernetes the pod may already be unready, so the gateway answers for it.
+      const expected = platform.name === 'kubernetes'
+        ? ['DATABASE_UNAVAILABLE', 'SERVICE_UNAVAILABLE'] : ['DATABASE_UNAVAILABLE'];
+      assert.ok(expected.includes(cart.body.code), cart.body.code);
       assert.ok(cart.body.correlationId);
     } finally {
       await recover('postgres');
@@ -113,7 +113,7 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
   });
 
   test('Redis outage: the catalogue and gateway keep serving', async () => {
-    await compose('stop', 'redis');
+    await platform.stop('redis');
     try {
       const listing = await api('GET', '/api/v1/products?size=1');
       assert.equal(listing.status, 200, JSON.stringify(listing.body));
@@ -129,9 +129,7 @@ describe('resilience', { timeout: 900_000, concurrency: false }, () => {
     await awaitOrderStatus(customer.token, order.id, 'CONFIRMED');
     const stock = await stockOf(product.sku);
 
-    await compose('down'); // Volumes are kept: no -v.
-    await compose('up', '-d', '--wait', '--wait-timeout', '240');
-    for (const service of APPLICATION) await serviceHealthy(service);
+    await platform.recreateAll();
 
     // The same token still works because the signing key is persisted.
     const reloaded = await waitFor('order to be readable', async () => {

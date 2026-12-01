@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, describe, test } from 'node:test';
 import {
-  addToCart, adminToken, api, awaitOrderStatus, checkout, compose, createStockedProduct, expectStatus,
+  addToCart, adminToken, api, awaitOrderStatus, checkout, createStockedProduct, expectStatus,
   paymentFor, placeOrder, registerCustomer, sleep, stockOf, waitFor,
 } from './lib.mjs';
+import { platform } from './platform.mjs';
 
 describe('negative scenarios', { timeout: 300_000 }, () => {
   let admin;
@@ -118,13 +119,13 @@ describe('negative scenarios', { timeout: 300_000 }, () => {
 
     // Read the real events back from the broker and publish them again.
     for (const [topic, type] of [['order.events', 'OrderCreated'], ['payment.events', 'PaymentAuthorized']]) {
-      const dump = await compose('exec', '-T', 'kafka', 'sh', '-c',
+      const dump = await platform.kafkaShell(
         `/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${topic} `
         + '--from-beginning --timeout-ms 8000 2>/dev/null || true');
       const original = dump.split('\n').find((line) => line.includes(order.id) && line.includes(`"${type}"`));
       assert.ok(original, `${type} not found on ${topic}`);
       const encoded = Buffer.from(original.trim()).toString('base64');
-      await compose('exec', '-T', 'kafka', 'sh', '-c',
+      await platform.kafkaShell(
         `echo ${encoded} | base64 -d | /opt/kafka/bin/kafka-console-producer.sh `
         + `--bootstrap-server localhost:9092 --topic ${topic}`);
     }

@@ -1,0 +1,188 @@
+{{- /* The four business services and the gateway: one Deployment and Service each. */ -}}
+{{- $services := list
+  (dict "name" "user-service" "port" 8081 "database" "user_db" "dbUser" "user_service" "dbKey" "user-db-password" "kafka" true)
+  (dict "name" "product-service" "port" 8082 "database" "product_db" "dbUser" "product_service" "dbKey" "product-db-password" "kafka" true)
+  (dict "name" "order-service" "port" 8083 "database" "order_db" "dbUser" "order_service" "dbKey" "order-db-password" "kafka" true)
+  (dict "name" "payment-service" "port" 8084 "database" "payment_db" "dbUser" "payment_service" "dbKey" "payment-db-password" "kafka" true)
+  (dict "name" "api-gateway" "port" 8080)
+}}
+{{- range $svc := $services }}
+{{- $name := $svc.name }}
+{{- $port := $svc.port }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ecommerce.labels" (dict "root" $ "name" $name) | nindent 4 }}
+spec:
+  replicas: {{ $.Values.replicas }}
+  # The old pod stops before the new one starts: no extra capacity, and never two instances.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "ecommerce.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ecommerce.labels" (dict "root" $ "name" $name) | nindent 8 }}
+      annotations:
+        # Restart pods when configuration or chart-managed secrets change.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") $ | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: {{ $port | quote }}
+    spec:
+      {{- include "ecommerce.podDefaults" $ | nindent 6 }}
+      terminationGracePeriodSeconds: 40
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if $svc.database }}
+      initContainers:
+        # Avoids a crash loop while the database and broker are still starting.
+        - name: wait-for-dependencies
+          image: {{ $.Values.infraImages.postgres }}
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z -w 2 {{ include "ecommerce.databaseHost" $ }} {{ include "ecommerce.databasePort" $ }}; do echo "waiting for postgres"; sleep 3; done
+              until nc -z -w 2 kafka 9092; do echo "waiting for kafka"; sleep 3; done
+          securityContext:
+            {{- include "ecommerce.containerSecurity" $ | nindent 12 }}
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "ecommerce.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+          envFrom:
+            - configMapRef:
+                name: platform-config
+          env:
+            {{- if $svc.database }}
+            - name: DB_URL
+              value: {{ include "ecommerce.jdbcUrl" (dict "root" $ "database" $svc.database) | quote }}
+            - name: DB_USERNAME
+              value: {{ $svc.dbUser }}
+            {{- include "ecommerce.secretEnv" (dict "root" $ "env" "DB_PASSWORD" "key" $svc.dbKey) | nindent 12 }}
+            {{- end }}
+            {{- if eq $name "user-service" }}
+            {{- include "ecommerce.secretEnv" (dict "root" $ "env" "SEED_ADMIN_PASSWORD" "key" "seed-admin-password") | nindent 12 }}
+            {{- include "ecommerce.secretEnv" (dict "root" $ "env" "SEED_USER_PASSWORD" "key" "seed-user-password") | nindent 12 }}
+            - name: JWT_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ecommerce.secretName" $ }}
+                  key: jwt-private-key
+                  optional: true
+            - name: JWT_TTL
+              value: {{ $.Values.config.jwtTtl | quote }}
+            {{- end }}
+            {{- if or (eq $name "product-service") (eq $name "api-gateway") }}
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
+            {{- include "ecommerce.secretEnv" (dict "root" $ "env" "REDIS_PASSWORD" "key" "redis-password") | nindent 12 }}
+            {{- end }}
+            {{- if eq $name "order-service" }}
+            - name: PRODUCT_SERVICE_URL
+              value: http://product-service:8082
+            - name: ORDER_PAYMENT_TIMEOUT
+              value: {{ $.Values.config.orderPaymentTimeout | quote }}
+            {{- end }}
+            {{- if or (eq $name "order-service") (eq $name "payment-service") }}
+            - name: PAYMENT_SIMULATION_ENABLED
+              value: {{ $.Values.config.paymentSimulationEnabled | quote }}
+            {{- end }}
+            {{- if eq $name "payment-service" }}
+            {{- include "ecommerce.secretEnv" (dict "root" $ "env" "PAYMENT_WEBHOOK_SECRET" "key" "payment-webhook-secret") | nindent 12 }}
+            {{- end }}
+            {{- if eq $name "api-gateway" }}
+            - name: USER_SERVICE_URL
+              value: http://user-service:8081
+            - name: PRODUCT_SERVICE_URL
+              value: http://product-service:8082
+            - name: ORDER_SERVICE_URL
+              value: http://order-service:8083
+            - name: PAYMENT_SERVICE_URL
+              value: http://payment-service:8084
+            - name: CORS_ALLOWED_ORIGINS
+              value: {{ $.Values.config.corsAllowedOrigins | quote }}
+            - name: GATEWAY_TRUSTED_PROXY_HOPS
+              value: {{ $.Values.config.trustedProxyHops | quote }}
+            - name: GATEWAY_RATE
+              value: {{ $.Values.config.gatewayRate | quote }}
+            - name: GATEWAY_BURST
+              value: {{ $.Values.config.gatewayBurst | quote }}
+            - name: GATEWAY_LOGIN_RATE
+              value: {{ $.Values.config.gatewayLoginRate | quote }}
+            - name: GATEWAY_LOGIN_BURST
+              value: {{ $.Values.config.gatewayLoginBurst | quote }}
+            {{- end }}
+          # Allows up to five minutes for a slow first start before liveness applies.
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 8
+            failureThreshold: 3
+          resources:
+            {{- toYaml $.Values.javaResources | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            {{- include "ecommerce.containerSecurity" $ | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ecommerce.labels" (dict "root" $ "name" $name) | nindent 4 }}
+  {{- if and (eq $name "api-gateway") $.Values.gateway.service.annotations }}
+  annotations:
+    {{- toYaml $.Values.gateway.service.annotations | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ if eq $name "api-gateway" }}{{ $.Values.gateway.service.type }}{{ else }}ClusterIP{{ end }}
+  selector:
+    {{- include "ecommerce.selectorLabels" (dict "root" $ "name" $name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+      {{- if and (eq $name "api-gateway") $.Values.gateway.service.nodePort }}
+      nodePort: {{ $.Values.gateway.service.nodePort }}
+      {{- end }}
+{{- end }}
