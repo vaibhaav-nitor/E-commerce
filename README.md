@@ -8,7 +8,7 @@ machine with free software.
 > PCI or production-security compliance is claimed.
 
 **Stack:** Java 21 · Spring Boot 3.5 · Spring Cloud Gateway · React 19 + TypeScript · PostgreSQL 16 ·
-Redis 7.4 · Apache Kafka 3.9 (KRaft) · Docker Compose
+Redis 7.4 · Apache Kafka 3.9 (KRaft) · Docker Compose · Helm (AKS)
 
 ## Contents
 
@@ -21,6 +21,8 @@ Redis 7.4 · Apache Kafka 3.9 (KRaft) · Docker Compose
 - [Configuration](#configuration)
 - [Development](#development)
 - [Testing](#testing)
+- [Deploy to AKS](#deploy-to-aks)
+- [CI/CD](#cicd)
 - [Troubleshooting](#troubleshooting)
 - [Project status](#project-status)
 
@@ -362,11 +364,12 @@ These are configured but have never been started.
 
 | Tool | Command | Address |
 |---|---|---|
-| Prometheus, Grafana, Loki, Tempo | `docker compose --profile monitoring up -d` | Grafana http://localhost:3001 (`admin` / `local-grafana-admin`) |
+| Prometheus, Loki, Tempo | `docker compose --profile monitoring up -d` | Prometheus http://localhost:9090 |
 | Keycloak | `docker compose --profile keycloak up -d` | http://localhost:8180 |
-| SonarQube | `docker compose --profile quality up -d` | http://localhost:9000 |
 
 - **Traces:** also set `TRACING_EXPORT_ENABLED=true`.
+- **Dashboards:** no dashboard tool is included at the moment, so Loki and Tempo can only be
+  queried through their APIs.
 - **Logs:** log collection expects the Compose project name `ecommerce`.
 - **Keycloak as the token issuer:** set `JWT_ISSUER=http://localhost:8180/realms/ecommerce`,
   `JWT_JWK_SET_URI=http://keycloak:8080/realms/ecommerce/protocol/openid-connect/certs`,
@@ -409,7 +412,11 @@ Set `VITE_DEV_PROXY_TARGET` if the gateway is not at `http://localhost:8080`.
 │   ├── e2e/                  Playwright browser tests
 │   └── performance/          k6 load tests
 ├── infrastructure/           PostgreSQL, Keycloak and monitoring settings
-├── scripts/                  Maven and k6 helpers
+├── deploy/
+│   ├── helm/ecommerce/       Helm chart (AKS and local clusters)
+│   └── kind/                 Local test cluster settings
+├── .github/workflows/        CI/CD
+├── scripts/                  Maven, k6, image build and secret helpers
 ├── docs/                     Design documents
 ├── docker-compose.yml
 └── pom.xml                   Parent Maven build
@@ -447,7 +454,9 @@ If PowerShell blocks the script, run
 `powershell -ExecutionPolicy Bypass -File .\scripts\mvn.ps1 -B verify`.
 Reports are written to each module's `target/surefire-reports` and `target/failsafe-reports`.
 
-Optional static analysis (SpotBugs, not yet run): add `-Pstatic-analysis`.
+Optional profiles: `-Pstatic-analysis` (SpotBugs) and `-Pcoverage` (JaCoCo reports in each
+module's `target/site/jacoco`). Coverage is off by default because on Windows, writing its data
+through the container's shared folder is slow enough to hang test shutdown.
 
 ### Frontend
 
@@ -474,6 +483,10 @@ npm run resilience    # DISRUPTIVE, see below
 recreates them all once. It keeps your data volumes. Run it only on your own local setup.
 
 If you changed ports or passwords, set `API_URL` or `SEED_ADMIN_PASSWORD` first.
+
+All three also run against Kubernetes. Point `API_URL` at the gateway and set **both**
+`K8S_CONTEXT` and `K8S_NAMESPACE`; every `kubectl` call then names that cluster. See
+[AKS deployment](docs/aks-deployment.md#check-the-deployment).
 
 ### Browser tests
 
@@ -517,6 +530,37 @@ Restore them afterwards with `docker compose up -d`.
 | Retry and dead-letter topic | order integration |
 | Invalid token, unauthorised admin access | service and gateway integration, system `negative` |
 | Kafka down, database down, service restart | system `resilience` |
+
+---
+
+## Deploy to AKS
+
+A Helm chart installs everything into an existing AKS cluster, with **PostgreSQL, Kafka and Redis
+inside the cluster** and **no Ingress**. The website is exposed by a `LoadBalancer` Service, which
+is **internal** in the supplied AKS settings.
+
+```powershell
+# 1. Build and push the images (after: az acr login --name <registry>)
+.\scriptsuild-push-images.ps1 -Registry <registry>.azurecr.io -Tag 1.0.0
+
+# 2. Create the namespace and random passwords
+kubectl --context <context> create namespace shop
+.\scripts\create-k8s-secret.ps1 -Context <context> -Namespace shop
+
+# 3. Install
+helm upgrade --install ecommerce deploy/helm/ecommerce --kube-context <context> -n shop `
+  -f deploy/helm/ecommerce/values-aks.yaml --set image.registry=<registry>.azurecr.io `
+  --wait --timeout 15m
+```
+
+Read the full guide first: **[docs/aks-deployment.md](docs/aks-deployment.md)**. It covers
+registry access, passwords, settings, deployment tools that need plain YAML, backups, security and
+troubleshooting.
+
+## CI/CD
+
+Six GitHub Actions workflows build and test changed components, scan for secrets and run a Compose
+smoke test. They push no images and deploy nothing. See [docs/ci-cd.md](docs/ci-cd.md).
 
 ---
 

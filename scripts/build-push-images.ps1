@@ -9,7 +9,9 @@ param(
     [string]$Repository = "ecommerce",
     [switch]$NoPush
 )
-$ErrorActionPreference = "Stop"
+# Not "Stop": Windows PowerShell 5.1 would then treat Docker's normal progress output on stderr as
+# a fatal error when output is redirected. Every docker call checks its exit code instead.
+$ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $PSScriptRoot
 
 $images = @(

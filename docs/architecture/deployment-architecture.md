@@ -28,16 +28,29 @@ flowchart TB
   end
 ```
 
-The monitoring, Keycloak and quality profiles are configured but have not been tested yet.
+The monitoring and Keycloak profiles are configured but have not been tested yet.
 
-## Kubernetes (planned, not built)
+## Kubernetes and AKS
 
-Postponed until the local run is settled. The plan is a Helm chart under `deploy/helm/ecommerce`
-for a local **k3d** cluster: Deployments and Services for the six applications, StatefulSets with
-PVCs for PostgreSQL and Kafka, Redis, ConfigMap, Secret, Ingress, probes and resource
-requests/limits. No cloud resources will be required.
+`deploy/helm/ecommerce` installs the platform on AKS or a local cluster: Deployments and Services
+for the six applications, StatefulSets with PersistentVolumeClaims for PostgreSQL and Kafka, Redis,
+ConfigMap, Secret, probes and resource requests/limits. There is **no Ingress** (by request); the
+website uses a `LoadBalancer` Service on AKS, internal by default. See
+[../aks-deployment.md](../aks-deployment.md).
 
-## CI/CD (planned, not built)
+```mermaid
+flowchart LR
+  U[Users on the virtual network] --> LB[internal load balancer]
+  subgraph AKS namespace
+    LB --> F[frontend] --> G[api-gateway]
+    G --> S[four services]
+    S --> PG[(postgres<br/>StatefulSet + disk)]
+    S --> K[(kafka<br/>StatefulSet + disk)]
+    S --> R[(redis)]
+  end
+  ACR[Azure Container Registry] -. images .-> F & G & S
+```
 
-Postponed for the same reason. The plan is GitHub Actions on GitHub-hosted runners, with no
-registry push.
+## CI/CD
+
+GitHub Actions on GitHub-hosted runners; no registry push. See [../ci-cd.md](../ci-cd.md).
