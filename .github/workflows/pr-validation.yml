@@ -43,9 +43,6 @@ jobs:
     if: needs.changes.outputs.frontend == 'true'
     uses: ./.github/workflows/frontend-tests.yml
 
-  security:
-    uses: ./.github/workflows/security-scan.yml
-
   images:
     needs: changes
     if: needs.changes.outputs.images != '[]'
@@ -61,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/check-chart-sync.sh
-      - run: docker compose --profile monitoring --profile keycloak config -q
+      - run: docker compose config -q
       - name: Lint and validate the chart
         run: |
           helm() { docker run --rm -v "$PWD:/w" -w /w alpine/helm:3.18.6 "$@"; }
@@ -84,7 +81,7 @@ jobs:
   gate:
     name: PR gate
     # Make this the one required status check: skipped jobs are fine, failures are not.
-    needs: [changes, backend, frontend, security, images, deployment-files, smoke]
+    needs: [changes, backend, frontend, images, deployment-files, smoke]
     if: always()
     runs-on: ubuntu-latest
     steps:

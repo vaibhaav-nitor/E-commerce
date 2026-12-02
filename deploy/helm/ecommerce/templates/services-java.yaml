@@ -35,9 +35,6 @@ spec:
         # Restart pods when configuration or chart-managed secrets change.
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") $ | sha256sum }}
-        prometheus.io/scrape: "true"
-        prometheus.io/path: /actuator/prometheus
-        prometheus.io/port: {{ $port | quote }}
     spec:
       {{- include "ecommerce.podDefaults" $ | nindent 6 }}
       terminationGracePeriodSeconds: 40

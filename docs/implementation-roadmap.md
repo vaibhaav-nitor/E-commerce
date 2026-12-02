@@ -13,7 +13,6 @@ Test results are listed under "Project status" in the [README](../README.md#proj
 - [x] PostgreSQL initialisation, Redis, Kafka (KRaft)
 - [x] docker-compose.yml, core stack runs without a `.env` file
 - [~] `.env.example` overrides
-- [~] Keycloak profile (never started)
 
 ## Phase 3 - Backend
 
@@ -39,7 +38,6 @@ Test results are listed under "Project status" in the [README](../README.md#proj
 - [x] System smoke test
 - [~] System negative and resilience tests (not run)
 - [~] Playwright browser tests (not run)
-- [~] k6 scripts (not run)
 
 ## Phase 7 - Dockerization
 
@@ -47,9 +45,12 @@ Test results are listed under "Project status" in the [README](../README.md#proj
 - [x] Checkout through the gateway (smoke test)
 - [~] Data persistence across restarts (not verified)
 
-## Phase 8 - CI/CD, monitoring, Kubernetes (postponed by request)
+## Phase 8 - CI/CD and Kubernetes
 
-- [ ] GitHub Actions workflows
-- [ ] Security scans (Trivy, Gitleaks)
-- [~] Monitoring profile and Grafana dashboard (never started)
-- [ ] Kubernetes manifests / Helm chart
+- [~] GitHub Actions workflows (pass `actionlint`; not run on GitHub)
+- [~] Helm chart for AKS and local clusters (lints and validates; see the README for test status)
+
+## Not included, by request
+
+Trivy, SonarQube, Grafana, the monitoring services (Prometheus, Loki, Alloy, Tempo), Keycloak,
+k6 load tests, Gitleaks and SpotBugs. Ingress is also left out of the Kubernetes chart.

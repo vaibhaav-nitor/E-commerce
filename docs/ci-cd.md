@@ -7,9 +7,8 @@ through your own deployment tool): see [aks-deployment.md](aks-deployment.md).
 | Workflow | Runs | Does |
 |---|---|---|
 | `pr-validation.yml` | pull requests | Detects what changed and calls the workflows below; validates Compose and the Helm chart; `PR gate` summarises |
-| `backend-tests.yml` | called; push to `main` | Per Maven module: unit and Testcontainers tests, SpotBugs, JaCoCo coverage; uploads reports |
+| `backend-tests.yml` | called; push to `main` | Per Maven module: unit and Testcontainers tests, JaCoCo coverage; uploads reports |
 | `frontend-tests.yml` | called; push to `main` | ESLint, TypeScript, Vitest, build, `npm audit`, browser-test type check |
-| `security-scan.yml` | called; push; weekly | Gitleaks secret scan of the history |
 | `docker-build.yml` | called; push to `main` | Builds images and checks they do not run as root |
 | `docker-compose-smoke-test.yml` | called; push to `main` | Starts the stack, runs smoke, negative and browser tests, uploads logs and reports |
 
@@ -32,7 +31,12 @@ echo ALL | bash scripts/ci/changed-components.sh
 
 No repository secrets are needed.
 
+## Not included
+
+By request, there is no vulnerability scanner (Trivy), secret scanner, SonarQube analysis or
+SpotBugs step for now.
+
 ## Status
 
 The workflow files pass `actionlint`, and the change-detection script was checked with sample
-inputs. **They have not run on GitHub**: this project is not yet a Git repository.
+inputs. **They have not run on GitHub yet.**

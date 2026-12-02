@@ -8,8 +8,6 @@ x-service-environment: &service-environment
   JWT_JWK_SET_URI: ${JWT_JWK_SET_URI:-http://user-service:8081/.well-known/jwks.json}
   JWT_ISSUER: ${JWT_ISSUER:-ecommerce-user-service}
   SEED_DATA_LOCATION: ${SEED_DATA_LOCATION:-classpath:db/seed}
-  TRACING_EXPORT_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
-  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
   LOGGING_STRUCTURED_FORMAT_CONSOLE: ${LOG_FORMAT:-logstash}
 
 x-java-service: &java-service
@@ -60,8 +58,6 @@ services:
       GATEWAY_BURST: ${GATEWAY_BURST:-100}
       GATEWAY_LOGIN_RATE: ${GATEWAY_LOGIN_RATE:-5}
       GATEWAY_LOGIN_BURST: ${GATEWAY_LOGIN_BURST:-20}
-      TRACING_EXPORT_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
-      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://tempo:4318/v1/traces
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ${LOG_FORMAT:-logstash}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
@@ -229,66 +225,6 @@ services:
       retries: 15
       start_period: 20s
 
-  # ---------------------------------------------------------------- optional: Keycloak
-  keycloak:
-    profiles: [keycloak]
-    image: quay.io/keycloak/keycloak:26.3.3
-    command: ["start-dev", "--import-realm"]
-    environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-local-keycloak-admin}
-      # Fixed issuer for host and containers; containers fetch keys over the back channel.
-      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT:-8180}
-      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
-    volumes:
-      - ./infrastructure/keycloak/realm-ecommerce.json:/opt/keycloak/data/import/realm-ecommerce.json:ro
-    ports:
-      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"
-
-  # ---------------------------------------------------------------- optional: monitoring
-  prometheus:
-    profiles: [monitoring]
-    image: prom/prometheus:v3.5.0
-    command:
-      - --config.file=/etc/prometheus/prometheus.yml
-      - --storage.tsdb.retention.time=3d
-    volumes:
-      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus-data:/prometheus
-    ports:
-      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
-
-  loki:
-    profiles: [monitoring]
-    image: grafana/loki:3.5.5
-    command: ["-config.file=/etc/loki/config.yml"]
-    volumes:
-      - ./infrastructure/monitoring/loki.yml:/etc/loki/config.yml:ro
-      - loki-data:/loki
-    ports:
-      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
-
-  alloy:
-    profiles: [monitoring]
-    image: grafana/alloy:v1.10.2
-    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
-    volumes:
-      - ./infrastructure/monitoring/config.alloy:/etc/alloy/config.alloy:ro
-      # Needed to read container logs. Grants broad access to Docker: local use only.
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    depends_on: [loki]
-
-  tempo:
-    profiles: [monitoring]
-    image: grafana/tempo:2.8.2
-    command: ["-config.file=/etc/tempo/config.yml"]
-    volumes:
-      - ./infrastructure/monitoring/tempo.yml:/etc/tempo/config.yml:ro
-    ports:
-      - "127.0.0.1:${TEMPO_PORT:-3200}:3200"
-
 volumes:
   postgres-data:
   kafka-data:
-  prometheus-data:
-  loki-data:

@@ -2,18 +2,15 @@
 
 ## Docker Compose (primary runtime)
 
-| Profile | Services |
+| Group | Services |
 |---|---|
-| (default) | postgres, redis, kafka, user/product/order/payment-service, api-gateway, frontend |
-| `keycloak` | Keycloak with an imported local realm |
-| `monitoring` | Prometheus, Loki, Alloy (log shipper), Tempo |
+| Core | postgres, redis, kafka, user/product/order/payment-service, api-gateway, frontend |
 
 - Containers address each other by Compose service name, never `localhost`.
 - Published ports bind to `127.0.0.1`.
 - Application images are multi-stage, run as non-root, contain a JRE (or nginx) only, and have
   health checks. Configuration and secrets come from environment variables (`.env`).
 - Start order uses `depends_on: condition: service_healthy`.
-- Monitoring is never a dependency of the core stack.
 
 ```mermaid
 flowchart TB
@@ -23,12 +20,12 @@ flowchart TB
     user-service & product-service & order-service & payment-service --> postgres
     user-service & product-service & order-service & payment-service --> kafka
     product-service & api-gateway --> redis
-    prometheus -. scrape .-> api-gateway & user-service & product-service & order-service & payment-service
-    alloy -. docker logs .-> loki
   end
 ```
 
-The monitoring and Keycloak profiles are configured but have not been tested yet.
+Optional services (monitoring, Keycloak, SonarQube, Grafana) are **not included** at the moment.
+Every service exposes health and Prometheus-format metrics endpoints, so a monitoring stack can
+be added later without changing the applications.
 
 ## Kubernetes and AKS
 

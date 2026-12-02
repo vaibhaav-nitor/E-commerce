@@ -358,24 +358,6 @@ Notes:
   There is then **no admin account**, and the API cannot create the first one.
 - Never commit a `.env` file containing real credentials.
 
-### Optional tools (not yet tested)
-
-These are configured but have never been started.
-
-| Tool | Command | Address |
-|---|---|---|
-| Prometheus, Loki, Tempo | `docker compose --profile monitoring up -d` | Prometheus http://localhost:9090 |
-| Keycloak | `docker compose --profile keycloak up -d` | http://localhost:8180 |
-
-- **Traces:** also set `TRACING_EXPORT_ENABLED=true`.
-- **Dashboards:** no dashboard tool is included at the moment, so Loki and Tempo can only be
-  queried through their APIs.
-- **Logs:** log collection expects the Compose project name `ecommerce`.
-- **Keycloak as the token issuer:** set `JWT_ISSUER=http://localhost:8180/realms/ecommerce`,
-  `JWT_JWK_SET_URI=http://keycloak:8080/realms/ecommerce/protocol/openid-connect/certs`,
-  `JWT_LOCAL_ISSUER=false` and `USER_JIT_PROVISIONING=true`. This is for API testing only: the
-  website sign-in does not work in this mode.
-
 ---
 
 ## Development
@@ -409,14 +391,13 @@ Set `VITE_DEV_PROXY_TARGET` if the gateway is not at `http://localhost:8080`.
 ├── frontend/                 React + TypeScript
 ├── tests/
 │   ├── system/               API tests against the running app
-│   ├── e2e/                  Playwright browser tests
-│   └── performance/          k6 load tests
-├── infrastructure/           PostgreSQL, Keycloak and monitoring settings
+│   └── e2e/                  Playwright browser tests
+├── infrastructure/           PostgreSQL setup script
 ├── deploy/
 │   ├── helm/ecommerce/       Helm chart (AKS and local clusters)
 │   └── kind/                 Local test cluster settings
 ├── .github/workflows/        CI/CD
-├── scripts/                  Maven, k6, image build and secret helpers
+├── scripts/                  Maven, image build and secret helpers
 ├── docs/                     Design documents
 ├── docker-compose.yml
 └── pom.xml                   Parent Maven build
@@ -433,7 +414,6 @@ Set `VITE_DEV_PROXY_TARGET` if the gateway is not at `http://localhost:8080`.
 | Frontend | Vitest, Testing Library | No |
 | System API | Node test runner | Yes |
 | Browser | Playwright | Yes |
-| Load | k6 | Yes |
 
 ### Backend
 
@@ -454,9 +434,9 @@ If PowerShell blocks the script, run
 `powershell -ExecutionPolicy Bypass -File .\scripts\mvn.ps1 -B verify`.
 Reports are written to each module's `target/surefire-reports` and `target/failsafe-reports`.
 
-Optional profiles: `-Pstatic-analysis` (SpotBugs) and `-Pcoverage` (JaCoCo reports in each
-module's `target/site/jacoco`). Coverage is off by default because on Windows, writing its data
-through the container's shared folder is slow enough to hang test shutdown.
+Optional: add `-Pcoverage` for JaCoCo reports in each module's `target/site/jacoco`. It is off by
+default because on Windows, writing its data through the container's shared folder is slow enough
+to hang test shutdown.
 
 ### Frontend
 
@@ -500,24 +480,6 @@ npm run report
 
 These cover registration, purchase, failed payment and stock release, profile and addresses, the
 admin console, and a mobile layout. They also add test data.
-
-### Load tests
-
-```powershell
-.\scripts\run-k6.ps1 product-listing
-.\scripts\run-k6.ps1 checkout -Vus 10 -Duration 1m
-```
-
-Scripts: `product-listing`, `product-details`, `login`, `cart`, `checkout`, `order-retrieval`.
-On Bash use `VUS=10 DURATION=1m ./scripts/run-k6.sh checkout`.
-
-Before load testing, raise the rate limits:
-
-```bash
-docker compose -f docker-compose.yml -f tests/performance/docker-compose.perf.yml up -d
-```
-
-Restore them afterwards with `docker compose up -d`.
 
 ### Where each failure scenario is tested
 
@@ -615,10 +577,7 @@ Results from development runs on Windows with Docker Desktop. Run the tests agai
 | System `smoke` test | 4 of 4 passed |
 | System `negative` and `resilience` tests | **Not run** |
 | Playwright tests (12) | **Not run** |
-| k6 scripts (6) | **Not run** |
 | Data surviving a restart | **Not verified** |
-| Monitoring, Keycloak, SonarQube | **Not tested** |
-| Security scans (Trivy, Gitleaks) | **Not run** |
 | CI/CD and Kubernetes | **Not built yet** (postponed until the local run is settled) |
 
 Some backend test processes were force-closed after a slow shutdown. The cause is not yet known.

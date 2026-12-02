@@ -58,8 +58,6 @@ config:
   gatewayLoginBurst: 20
   # logstash, ecs or gelf. Empty for plain text.
   logFormat: logstash
-  tracingExportEnabled: false
-  otlpTracesEndpoint: http://tempo:4318/v1/traces
 
 # Keep one replica: event ordering assumes a single instance of each service.
 replicas: 1

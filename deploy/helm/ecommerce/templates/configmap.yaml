@@ -9,8 +9,6 @@ data:
   JWT_JWK_SET_URI: http://user-service:8081/.well-known/jwks.json
   JWT_ISSUER: {{ .Values.config.jwtIssuer | quote }}
   SEED_DATA_LOCATION: {{ ternary "classpath:db/seed" "classpath:db/noseed" .Values.config.seedData | quote }}
-  TRACING_EXPORT_ENABLED: {{ .Values.config.tracingExportEnabled | quote }}
-  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: {{ .Values.config.otlpTracesEndpoint | quote }}
   {{- with .Values.config.logFormat }}
   LOGGING_STRUCTURED_FORMAT_CONSOLE: {{ . | quote }}
   {{- end }}

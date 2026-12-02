@@ -11,7 +11,7 @@ system and makes no PCI or production-security claims.
 flowchart LR
   B[Browser] --> F[frontend<br/>nginx + React]
   F -- /api --> G[api-gateway<br/>Spring Cloud Gateway]
-  T[Test tools<br/>REST Assured / Playwright / k6] --> G
+  T[Test tools<br/>REST Assured / Playwright] --> G
   G --> U[user-service]
   G --> P[product-service]
   G --> O[order-service]
@@ -56,7 +56,7 @@ PostgreSQL 16, Redis 7.4, Apache Kafka 3.9 (KRaft), React 19 + TypeScript 5.9 + 
 |---|---|
 | Exactly four business services; cart and inventory are modules of order-service | Required scope; stock reservation and order creation can share one local transaction. |
 | One shared library, `platform-common`, limited to technical plumbing | Outbox, consumer de-duplication, error format and JWT handling must behave identically everywhere. It contains no business logic and no service DTOs. |
-| user-service issues RS256 JWTs and serves JWKS | Resource servers can verify but never mint tokens. Pointing `JWT_JWK_SET_URI`/`JWT_ISSUER` at Keycloak swaps the provider. |
+| user-service issues RS256 JWTs and serves JWKS | Resource servers can verify but never mint tokens. Pointing `JWT_JWK_SET_URI`/`JWT_ISSUER` at another OpenID Connect provider swaps the issuer. |
 | Orchestrated saga in order-service, events over Kafka | One place owns order state; payment is naturally asynchronous. |
 | Transactional outbox | A state change and its event commit atomically; Kafka outages delay events instead of losing them. |
 | Single PostgreSQL server with per-service database **and** role | Logical isolation at laptop-friendly cost. A role cannot connect to another service's database. |

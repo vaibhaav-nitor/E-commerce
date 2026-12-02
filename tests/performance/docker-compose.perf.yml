@@ -1,9 +1,0 @@
-# Raises gateway rate limits so load tests measure the services rather than the limiter.
-#   docker compose -f docker-compose.yml -f tests/performance/docker-compose.perf.yml up -d
-services:
-  api-gateway:
-    environment:
-      GATEWAY_RATE: 5000
-      GATEWAY_BURST: 10000
-      GATEWAY_LOGIN_RATE: 1000
-      GATEWAY_LOGIN_BURST: 2000
